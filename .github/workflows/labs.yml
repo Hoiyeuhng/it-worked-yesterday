@@ -1,0 +1,42 @@
+name: It Worked Yesterday
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  practice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: hashicorp/setup-terraform@v3
+        if: hashFiles('labs/006-*/Makefile') != ''
+        with:
+          terraform_version: '1.17.0'
+          terraform_wrapper: false
+      - name: Install kind and kubectl for the local cluster lab
+        if: hashFiles('labs/007-*/Makefile') != ''
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/iwy-tools"
+          cd "$RUNNER_TEMP/iwy-tools"
+          for tool in kind kubectl; do
+            if [ "$tool" = kind ]; then
+              url=https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64
+            else
+              url=https://dl.k8s.io/release/v1.37.0/bin/linux/amd64/kubectl
+            fi
+            curl -fsSL "$url" -o "$tool"
+            curl -fsSL "$url.sha256sum" -o digest || curl -fsSL "$url.sha256" -o digest
+            echo "$(awk '{print $1}' digest)  $tool" | sha256sum -c -
+            chmod +x "$tool"
+          done
+          echo "$RUNNER_TEMP/iwy-tools" >> "$GITHUB_PATH"
+      - name: Exercise healthy examples and initial symptom contracts
+        run: sh tools/ci.sh

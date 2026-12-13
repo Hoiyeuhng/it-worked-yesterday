@@ -1,0 +1,7 @@
+{
+  "name": "iwy-dispatch",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node dispatch.js" },
+  "devDependencies": { "dispatch-format": "file:vendor/dispatch-format" }
+}

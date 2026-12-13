@@ -1,0 +1,6 @@
+{
+  "name": "iwy-trails",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node trail.js", "check": "node --check trail.js" }
+}

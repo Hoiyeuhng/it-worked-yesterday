@@ -1,0 +1,38 @@
+name: iwy005-learn
+services:
+  db:
+    image: postgres:17.5-alpine3.22
+    environment:
+      POSTGRES_USER: visitor
+      POSTGRES_DB: venue
+      POSTGRES_PASSWORD: local-practice
+    volumes:
+      - records:/var/lib/postgresql/data
+      - ./seed.sql:/docker-entrypoint-initdb.d/seed.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "visitor", "-d", "venue"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SHELF: ${IWY005_SHELF:-History}
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: venue
+      PGUSER: visitor
+      PGPASSWORD: local-practice
+    ports:
+      - "127.0.0.1:18515:8080"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/ready').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 2
+
+volumes:
+  records:

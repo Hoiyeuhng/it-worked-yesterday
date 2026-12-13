@@ -1,0 +1,124 @@
+# 007 · Kubernetes troubleshooting
+
+2/5 · 30–40 minutes
+
+## A · The departure board is blank
+
+A station display calls three small HTTP services. The rollout created the objects, yet the board cannot fetch its text. Restore traffic to each service. Use one local cluster, one in-cluster client and the same request for every comparison.
+
+You need Docker with a running local Linux engine, kind v0.33.0, kubectl v1.36–1.38, Python 3.9+, Make and curl. The pinned node image runs Kubernetes v1.37.0 on arm64 and amd64. The first run downloads a node image and BusyBox 1.37.0. Allow several minutes for setup and check the engine has room for a small single-node cluster.
+
+## TL;DR
+
+- **Learn** Follow traffic from a Kubernetes Service through EndpointSlices to ready Pods.
+- **Do** Restore three station displays in a dedicated local kind cluster.
+- **Test** Check the bulletin, timetable and fare responses from inside the cluster.
+
+## Setup and tests
+
+```sh
+make setup
+make learn
+make up
+make test
+```
+
+Use `./k` for all cluster commands. After editing `exercise/`, run `make up` to apply the manifests and `make verify` to check traffic. Finish with `make reset` to delete this lab's kind cluster.
+
+## B · Follow a request
+
+```text
+                                      Deployment -> ReplicaSet -> Pods
+                                                                   |
+Client -> DNS -> Service (port) -> EndpointSlice (Pod IP, port, ready)
+                                            |                      |
+                                            +----> HTTP listener <--+
+```
+
+A Deployment continually reconciles a template with a desired replica count. The scheduler places each Pod on a node using requests and constraints. The kubelet pulls images, mounts configuration and runs containers. A CPU limit can throttle work. Crossing a memory limit can lead to termination. **Running** describes a Pod phase. **Ready** describes whether the Pod can receive normal service traffic.
+
+* A startup probe gates the other probes during initialization. Repeated failure can restart the container.
+* A readiness probe controls traffic eligibility. Failure alone leaves the process running.
+* A liveness probe asks whether restarting would help. Repeated failure can trigger a restart, so avoid coupling it to a remote dependency.
+
+A Service has a stable DNS name inside its namespace. Its selector matches **Pod labels**. The EndpointSlice controller records matching addresses, ports and readiness. A slice may contain an unready address. Normal traffic uses ready endpoints. A client calls the Service `port`. The `targetPort` resolves to the backend port, by number or by a named Pod port. Declaring `containerPort` cannot make a process listen.
+
+A ConfigMap carries non-secret settings or files. A Secret can supply confidential data. The example uses a disposable dummy key. Base64 encoding alone provides no confidentiality. Log only presence or a non-sensitive field. Do not print Secret contents, the whole environment or a kubeconfig.
+
+## C · See a working path
+
+Run commands from this lab directory. `make setup` creates a randomly named local kind cluster and an `iwy-007` namespace. `./k` runs **kubectl** with a temporary kubeconfig, an explicit context and namespace. The wrapper checks the local Docker endpoint, cluster label and control-plane container ID. It ignores your default kubeconfig. Use it for every command below. Keep `.kind-lab/owner.json` until reset and keep using the same Docker context.
+
+```sh
+make setup
+make learn
+./k get deployments,pods,services -o wide
+./k describe deployment welcome
+./k logs deployment/welcome --tail=12
+./k get endpointslices -l kubernetes.io/service-name=welcome -o yaml
+./k exec probe -- wget -T 2 -qO- http://welcome/
+./k port-forward deployment/welcome 18087:8080
+```
+
+From a second terminal run `curl -i http://127.0.0.1:18087/`. Expect HTTP 200 and `Hello rider`. Stop forwarding with Ctrl-C. Forwarding to a Deployment selects one Pod and bypasses Service routing. Always repeat the in-cluster request before declaring success.
+
+Read `learn/welcome.yaml`. The ConfigMap supplies files under `/www`, a Secret populates one environment variable, and the foreground server logs its startup and probe requests. Change `replicas` to 2, run `make learn` and count addresses after both Pods become Ready. Restore 1 and rerun. To observe a restart, run `./k rollout restart deployment/welcome`, then `./k rollout status deployment/welcome`. Environment variables are captured when a container starts. A mounted ConfigMap can update later.
+
+The setup helper wraps `kind create cluster --name NAME --image IMAGE --kubeconfig FILE`, loads BusyBox through the node runtime and applies the client in `tests/probe.yaml`. It obtains a fresh config with `kind get kubeconfig --name NAME`. Underneath, `./k get pods` runs `kubectl --kubeconfig FILE --context kind-NAME --namespace iwy-007 get pods`. NAME and FILE are generated by the helper. The raw deployment operations are `./k apply -f learn/` and `./k apply -f exercise/`.
+
+### Optional Pod lifecycle drills
+
+Use the dedicated `practice` Pod to recognize early failures before troubleshooting the board. Pick one case at a time. Each command replaces only that Pod.
+
+| Command | What to look for |
+| --- | --- |
+| `make drill CASE=pending` | Pending and a FailedScheduling event. Compare placement constraints with available nodes. |
+| `make drill CASE=pull` | ErrImagePull followed by ImagePullBackOff. Read the registry and tag in Events. The drill uses a closed loopback port. |
+| `make drill CASE=crash` | Restart count rises. Check the previous process's stderr and exit code, then look for CrashLoopBackOff. |
+| `make drill CASE=memory` | Inspect Last State for OOMKilled. A bounded string expansion targets 64 MiB inside a 32 MiB container limit. Exit 137 alone is inconclusive. |
+
+```sh
+./k get pod practice -w
+./k describe pod practice
+./k logs practice
+./k logs practice --previous
+./k get events --sort-by=.metadata.creationTimestamp
+make drill CASE=clear
+```
+
+Stop watching with Ctrl-C. Backoff status may take several restarts. Some kubelets show a terminated container with reason `Error` during the wait. Repeated `BackOff` events and a rising restart count reveal the same crash loop. A Pod that never started has no previous logs. If an earlier container's logs have already been removed, check the latest logs, Last State and Events.
+
+## D · Restore the board
+
+Each file in `exercise/` contains a Deployment and a Service. The `probe` Pod acts as the display. The three checks are independent.
+
+```sh
+make up
+make test
+make logs
+./k get pods --show-labels
+./k get services,endpointslices -o wide
+./k exec probe -- wget -T 2 -O- http://bulletin/
+```
+
+| Check | In-cluster URL | Required body |
+| --- | --- | --- |
+| 01 · bulletin | `http://bulletin/` | `Station open` |
+| 02 · timetable | `http://timetable/` | `Next train 10:15` |
+| 03 · fares | `http://fares/` | `Single ticket 3` |
+
+The first test run should fail. For each URL, decide what a request from inside its own Pod would prove. Compare that with a request from `probe` to the Pod IP, then through the Service. Choose which process log, event or object field would disprove your hypothesis. Capture the first divergence before editing. For example, `./k logs deployment/fares --tail=10` can tell you whether an attempted request reached a process. Probe traffic might also appear. Note the time and path.
+
+## E · Hints
+
+Match the row number to `hints/issue-01/hint-1.md`, substituting `02` or `03`. Open levels 2 and 3 separately as needed.
+
+## F · Verify and clean up
+
+Edit the manifests so the fix survives recreation. Keep health checks meaningful. Run `make up` after each edit. Wait for reconciliation, then run `make test TEST=bulletin`, `TEST=timetable` or `TEST=fares`. Finish with `make verify`. It requests each URL from the client Pod and retries briefly while endpoints converge. The underlying request is the same `wget` command used above. Recheck the welcome service after your changes.
+
+`make down` deletes the dedicated namespace, including any manual changes made there. The private cluster remains. Restart with `make setup`, `make learn`, `make up`. **`make reset` removes this checkout's entire lab cluster and its ownership record** using `kind delete cluster` with the recorded name and an isolated config. It preserves source edits and downloaded images. Run it before discarding the checkout. If ownership checks fail, return to the original Docker context and inspect `kind get clusters` without deleting anything.
+
+## G · Review
+
+Explain why success through a port-forward leaves part of the normal request path untested.

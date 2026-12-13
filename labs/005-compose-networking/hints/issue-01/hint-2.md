@@ -1,0 +1,1 @@
+In `exercise/`, run `docker compose exec db psql -U visitor -d venue -c "TABLE seats"` and `docker compose logs --tail 15 api`. Check DNS from the caller with `docker compose exec api node -e "require('node:dns').lookup('db', console.log)"`.
