@@ -4,23 +4,25 @@
 
 Yesterday's run was green. Today, a new checkout fails. What changed, and how would you prove it?
 
-These short, local incidents are for developers and infrastructure engineers who already program but want to get better at investigating unfamiliar systems. Work through a healthy example first. Then diagnose a different application with symptoms you can reproduce. Every fix should come with evidence and a way to catch the same regression.
+Each lab pairs a working example with a different application that fails in a reproducible way. Trace the failure, test a hypothesis and prove your fix.
 
 [Prerequisites](docs/prerequisites.md) · [Learning path](docs/learning-path.md) · [Investigation guide](docs/debugging-methodology.md)
 
 ## Your first run
 
-With Make, Python 3 and VS Code installed, start at the Git root. On Linux, make sure `code` is on your PATH.
+From the repository root, run the picker with Make and Python 3. It opens VS Code. On Linux, make sure `code` is on your PATH.
 
 ```sh
 make start
 ```
 
-Enter a number such as `1` to open that lab folder and its `README.md` in VS Code. Run the commands under **Setup and tests** in the integrated terminal. The first test run should reveal the symptoms. Edit `exercise/` and run `make verify` to check your changes.
-
-You can also open any [lab folder](labs/) directly. Each lab is independent.
+1. Enter `1` to open Lab 001 and its README. You can also open a [lab folder](labs/) directly in your preferred editor.
+2. In the lab directory, follow **Setup and tests**. Expect the working example to pass and the first exercise tests to fail.
+3. Edit `exercise/`, rebuild or restart as the guide directs, then run `make verify`. Follow the lab’s cleanup steps before moving on.
 
 ## Practice order
+
+The table follows the [recommended learning path](docs/learning-path.md). Lab numbers stay the same in folder names and `make start`, so you can jump straight to any lab.
 
 | Lab | Directory and guide | Focus | Level / 5 | Minutes |
 | --- | --- | --- | --- | --- |
@@ -34,11 +36,11 @@ You can also open any [lab folder](labs/) directly. Each lab is independent.
 | 007 | [`007-kubernetes-troubleshooting`](labs/007-kubernetes-troubleshooting/README.md) | Kubernetes on kind | 2 | 30–40 |
 | 009 | [`009-debugging-challenge`](labs/009-debugging-challenge/README.md) | End-to-end incident | 3 | 60 |
 
-From this project directory, use `cd labs/<directory>` for any row. The order is a suggestion. Each lab is independent. Levels describe the scope of the investigation, from a single process to an application stack.
+To work from a terminal, run `make list` to see the labs in numerical order. Open a directory with a command such as `cd labs/001-node-fundamentals`.
 
 ## When you get stuck
 
-Inside the lab, read `hints/issue-01/hint-1.md`. Run one experiment before moving to `hint-2.md`, then `hint-3.md`. Pick the issue number that matches the guide. Hints are optional.
+Match the failing check to its issue number in the lab guide. For issue 01, start with `hints/issue-01/hint-1.md`. Try one experiment before opening each subsequent hint. The labs include three hints per issue and leave the final diagnosis to you.
 
 Once `make verify` passes, rerun the command that first exposed the problem. Explain which observation ruled out your other hypotheses and how you would catch a regression.
 

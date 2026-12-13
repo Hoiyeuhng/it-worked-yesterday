@@ -1,16 +1,33 @@
 # A route through the incidents
 
-Run `make start` from the project directory and enter `1` to open Lab 001 in VS Code. Follow the setup, test and cleanup instructions in its README. Run `make start` again to choose another lab, or open any folder from the [catalog](../README.md#practice-order).
+The [catalog](../README.md#practice-order) groups the labs by skill. Use the same lab numbers in `make start` from the repository root. Enter `1` for the first lab.
 
-1. **001 → 004 → 005**. Follow a process from your shell into an image, then across a network to storage. At each step, predict the working directory, the effective environment and who resolves a hostname. Draw the path a request takes.
-2. **002 → 003**. Trace one input through a transformation, an asynchronous boundary and an HTTP response. Before each run, predict its runtime type, return value and failure path.
-3. **006 → 008 → 007**. Compare desired and observed state. Ask what should happen if the dependency is unavailable, what should happen to traffic and who restarts the process.
-4. **009**. Put the notes away. Take 60 minutes with a terminal and local documentation. Reserve the last ten minutes to repeat your original reproduction and describe any remaining risk.
+| Labs | What to trace | Question to answer |
+| --- | --- | --- |
+| 001 → 004 → 005 | Shell, container, network and storage | Which process reads the configuration, and where does it resolve a hostname? |
+| 002 → 003 | A value, an asynchronous call and an HTTP response | At which step does the value or its type change? |
+| 006 → 008 → 007 | Desired state, dependency failures and recovery | How does the system decide where to send traffic and what to restart? |
+| 009 | An end-to-end release | Can you reproduce and explain the incident without your notes? |
+
+Allow 60 minutes for Lab 009. Reserve the last ten minutes for repeating your original reproduction and describing any remaining risk.
 
 ## Practice deliberately
 
-First run the healthy example. Change one documented input, predict a result, observe it and restore the input. On the separate exercise, capture the first failure and write down two possible explanations. Use a command that distinguishes them before editing. Keep a small change only if it produces the predicted improvement.
+1. Run the working example. Predict what will happen when you change one documented input, test it, then restore it.
+2. Reproduce the failure in the exercise. Write down two possible explanations.
+3. Run one command that distinguishes them. Keep an edit only if it produces the predicted improvement.
+4. After verification, close the guide. Explain the cause, the deciding observation and one regression test. If you needed a hint, repeat that step tomorrow from a fresh copy.
 
-From the current lab, use `git status --short -- .`, `git diff --stat -- .` and `git diff -- exercise` to isolate your work from other labs. Stage a single hypothesis with `git add -p -- exercise`. Read `git diff --cached` before a local commit. Changing directories preserves edits, including work in progress. To retry without overwriting work, record the starting commit with `git rev-parse HEAD` and later run `git worktree add --detach ../another-attempt START_SHA` from the Git root.
+## Keep attempts separate
 
-After verification, close the guide. Can you explain the mechanism, show the deciding observation and propose one test that would have caught it? If you used a hint, repeat that step tomorrow from a fresh copy.
+From the lab directory, review just this lab’s changes before committing.
+
+```sh
+git status --short -- .
+git diff --stat -- .
+git diff -- exercise
+git add -p -- exercise
+git diff --cached -- .
+```
+
+Switching directories preserves your edits. To retry in a fresh copy, record the starting commit with `git rev-parse HEAD` before you begin. Later, from the repository root, replace `START_SHA` with that commit in `git worktree add --detach ../another-attempt START_SHA`.

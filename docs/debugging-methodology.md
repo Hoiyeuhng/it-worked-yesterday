@@ -8,7 +8,9 @@ Keep a scratchpad with five columns. Write the first four **before** editing.
 
 ## 1. Reproduce
 
-Start a clean terminal. Record `git rev-parse --short HEAD`, `git status --short`, tool versions, the command, working directory and exit status (`echo $?` immediately after the command). For HTTP, use `curl -i` so status, headers and body are visible. Repeat once. Change a single input to obtain a control. Keep the shortest reliable reproduction.
+1. In a clean terminal, record `git rev-parse --short HEAD`, `git status --short`, the tool versions and `pwd`.
+2. Run the failing command. Record its output and check `echo $?` immediately. For HTTP, use `curl -i` to include the status and headers.
+3. Repeat once, then change a single input for a control. Keep the shortest reliable reproduction.
 
 > I can reproduce this with one request. I expect a record and receive a 404. I’ll repeat it with a known record to see whether the failure is specific to this input.
 
@@ -20,7 +22,13 @@ Trace the request through the system. At each boundary, compare the contract wit
 Source → install → build → process → listener → handler → dependency → response
 ```
 
-A failed compiler has no listening process to debug. A running container may still be initializing. A refused connection precedes HTTP. A 503 proves that some HTTP server answered. Find out which one. Compare a request from the host with one from the caller's network namespace. Inspect effective configuration in the actual process. Follow the earliest relevant cause in the failing component, including stderr, before interpreting wrapper errors such as a failed Make target.
+| Observation | Next check |
+| --- | --- |
+| Compilation failed | Read the first compiler diagnostic before debugging the listener. |
+| Container running, connection refused | Check startup logs and the listener. Compare a host request with one from the caller’s network namespace. |
+| HTTP 503 | Identify which service answered and check its dependencies. |
+
+Inspect the configuration seen by the running process. Read the failing component’s stderr before interpreting a wrapper error such as a failed Make target.
 
 > The client got an HTTP response. I’ll check whether our handler saw the request before looking at the database.
 
@@ -32,18 +40,26 @@ Write two explanations that predict different observations. For example, an empt
 
 ## 4. Investigate
 
+### Log one observation
+
+**For CLIs that print JSON, use `console.error` for diagnostics.** A `console.log` line becomes part of stdout and can break the next program’s JSON parser.
+
 Pick one of these probes. Place it immediately before and after a boundary you chose. Predict its output first.
 
 ```js
-console.log("handler entered")                     // Did this path run?
-console.log({ id, type: typeof id })               // Does the key match the contract?
-console.log({ isArray: Array.isArray(items) })     // typeof alone groups arrays with objects.
-console.log({ status: response.status })           // Did a remote endpoint answer?
-console.error({ cwd: process.cwd() })              // Which directory anchors relative paths?
-console.dir(value, { depth: 3 })                   // Inspect a small, sanitized fixture.
+console.error("handler entered")                     // Did this path run?
+console.error({ id, type: typeof id })               // Does the key match the contract?
+console.error({ isArray: Array.isArray(items) })     // typeof alone groups arrays with objects.
+console.error({ status: response.status })           // Did a remote endpoint answer?
+console.error({ cwd: process.cwd() })                // Which directory anchors relative paths?
+console.error({ value })                             // Inspect a small, sanitized fixture.
 ```
 
-For a CLI with machine-readable stdout, send diagnostics to stderr. Use a request ID in concurrent services. Never log tokens, passwords, entire environments, connection strings, real documents or unfiltered request bodies. Error messages can contain sensitive input too. Use synthetic data and redact before sharing.
+Use a request ID in concurrent services. Never log tokens, passwords, entire environments, connection strings, real documents or unfiltered request bodies. Error messages can contain sensitive input too. Use synthetic data and redact before sharing.
+
+### Time an asynchronous operation
+
+In a service, use this inside an async function with one request in flight. Concurrent timers need distinct labels. For a CLI, keep timing output off stdout.
 
 ```js
 console.time("query")
@@ -59,9 +75,15 @@ try {
 }
 ```
 
-Use this inside an async function with one request in flight. Concurrent timers need distinct labels. Logging a Promise shows a handle to the work. Inspect the resolved value where the caller consumes it. Compare entry, completion and response order. Preserve the original stack by rethrowing. Read the error class and message, then the first relevant application frame, its caller and any nested cause. A library frame often tells you which input contract was violated.
+- Inspect the resolved value where the caller consumes it. Compare entry, completion and response order.
+- Rethrow the original error to keep its stack. Read the error class and message, the first relevant application frame, its caller and any nested cause.
 
-For a breakpoint, run `node inspect path/to/script.js`. Use `next`, `step`, `repl` and `cont`. A temporary `debugger` statement stops at a chosen boundary when attached. For compiled TypeScript, enable source maps and run `node --enable-source-maps --inspect-brk dist/server.js` with a local debugger. Inspect arguments, local values and the call stack. Keep the inspector bound to loopback. A paused process may trigger real timeouts.
+### Pause at a breakpoint
+
+- **JavaScript** — Run `node inspect path/to/script.js`. Use `next`, `step`, `repl` and `cont`. A temporary `debugger` statement stops at a chosen boundary when attached.
+- **Compiled TypeScript** — In a built package such as Lab 003’s `exercise/`, run `node --enable-source-maps --inspect-brk dist/server.js` and attach a local debugger.
+
+Inspect arguments, local values and the call stack. Keep the inspector bound to loopback. A paused process may trigger real timeouts.
 
 > I expected three rows at this boundary and saw three. The next step returns none, so I’ll inspect its input types.
 

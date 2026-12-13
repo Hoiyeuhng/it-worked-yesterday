@@ -2,15 +2,17 @@
 
 2/5 · 25–35 min · Node.js 22+ and Make · no external packages
 
-A community bulletin tool imports an export from another system. Operators report extra recipients, missing subscription details and unusable drafts. The tool only previews content locally. Your task is to identify where runtime values diverge from the contract.
+A community bulletin tool imports subscriptions from another system. Operators report extra recipients, missing details and unusable drafts. Everything runs locally and the tool sends no messages.
 
 ## TL;DR
 
 - **Learn** Follow JavaScript values through array operations and asynchronous work.
-- **Do** Restore recipient previews and draft generation for a community bulletin.
-- **Test** Check the recipient list, subscription lookups and the order of completed drafts.
+- **Do** Repair the bulletin preview, subscription lookup and draft generator in `exercise/`.
+- **Test** Check which channels appear, which labels survive and when drafts are ready.
 
 ## Setup and tests
+
+Run these commands from the lab directory. Every batch exits on its own.
 
 ```sh
 make setup
@@ -18,11 +20,70 @@ make learn
 make test
 ```
 
-Use `make up` to preview the bulletin. Investigate the failing checks in `exercise/` and run `make verify` after your changes.
+1. Confirm that the working catalog lists two shelves. Setup checks the syntax of both entry points with `node --check`.
+2. Check the initial results. **Two controls pass and four checks fail**, including two lookups.
+3. Use `make up` to preview the bulletin. Edit `exercise/` and run `make verify` after your changes.
 
-## Learn to predict intermediate values
+## Explore the working library catalog
 
-`JSON.parse(text)` converts valid JSON to JavaScript values. Invalid JSON throws a SyntaxError. Parse this example in `node` and predict each result before running it.
+1. Open [reading.mjs](learn/reading.mjs) and the [shelf files](learn/shelves/). Follow one book from the file read through the availability filter to its printed title.
+2. Run the commands in order. Predict the output before changing the shelf names.
+
+   ```sh
+   node learn/reading.mjs                 # same as make learn
+   node learn/reading.mjs travel history
+   node learn/reading.mjs absent
+   ```
+
+3. Check the default output. The diagnostic on stderr reports two shelves. Stdout lists `history Clay tablets`, then `travel Rail journeys`. Reversing the names reverses those lines.
+4. Find the missing filename and first application frame in the `Catalog unavailable` trace. The command should exit nonzero. Compare a diagnostic just before the file read with one just after it. Which can be skipped on failure?
+
+## Investigate the bulletin
+
+```text
+Command → subscription export → audience / one subscription / draft renderer → JSON
+                                                        ↑
+                                                   subject.txt
+```
+
+### Reproduce one failure
+
+Read [subscriptions.json](exercise/subscriptions.json) and [subject.txt](exercise/subject.txt). Predict the shape of one subscription, one lookup result and one draft.
+
+| Check | Command | Expected result |
+|---|---|---|
+| preview · [01](hints/issue-01/hint-1.md) | `node exercise/bulletin.mjs preview` | Only opted-in channels, `["library","park"]` |
+| lookup · [02](hints/issue-02/hint-1.md) | `node exercise/bulletin.mjs lookup 41` | `{"channel":"library","label":"Community"}` |
+| lookup · [02](hints/issue-02/hint-1.md) | `node exercise/bulletin.mjs lookup 43` | `{"channel":"park","label":""}` |
+| compose · [03](hints/issue-03/hint-1.md) | `node exercise/bulletin.mjs compose park,library` | Library then park, each with subject `Weekend hours` |
+| unknown | `node exercise/bulletin.mjs lookup 999` | `null` |
+| empty | `node exercise/bulletin.mjs compose pool` | `[]` |
+
+Lookup accepts a decimal ID and uses `Community` only when the label is absent. Compose takes an explicit selection independent of preview. Drafts must follow export order.
+
+### Test your hypothesis
+
+1. Pick a failing command and one control. Write down what observation would rule out your explanation.
+2. Inspect the value at one boundary. Use `console.error({ type: typeof value, array: Array.isArray(value) })` with the variable you chose. Keep stdout reserved for JSON.
+3. Compare short start and completion logs with the final output. Avoid logging real recipients or message contents.
+4. Change one thing in [bulletin.mjs](exercise/bulletin.mjs) and repeat the same pair of commands.
+
+For a breakpoint, run `node inspect exercise/bulletin.mjs lookup 41`. Use `sb('bulletin.mjs', N)` with a line number inside `run`, then `cont` and `repl`. For synthetic data, `console.dir(value, { depth: 3 })` shows nested values. Remove it before testing because it writes to stdout.
+
+## Verify and clean up
+
+1. Run `make test TEST=lookup` for both lookup cases. The raw command is `node tests/check.mjs lookup`. Substitute any check ID in the table.
+2. Run `make verify`. Like `make test`, it runs `node tests/check.mjs`. All six checks should pass.
+
+**Hints.** Select the issue number in the table for the first hint. Try one experiment before opening the next level in the same directory.
+
+**Cleanup** requires no action. Each command reloads local fixtures. `make down` and `make reset` explain the lifecycle and leave source edits intact.
+
+## Reference · Predict intermediate values
+
+### Array operations and missing values
+
+Start `node` in a terminal. Try these expressions one at a time and predict the result before pressing Enter.
 
 ```js
 const rows = JSON.parse('[{"id":1,"title":""},{"id":2}]')
@@ -33,11 +94,25 @@ first?.title ?? 'untitled'
 rows.find(r => r.id === 9)?.title ?? 'missing'
 ```
 
-`map` returns one result per entry. `filter` returns a subset, preserving order. `find` stops at the first match and otherwise returns `undefined`. Missing properties also evaluate to `undefined`. JSON can explicitly carry `null`, loosely comparable to Python's None. JavaScript distinguishes both values, and JSON has no undefined literal. Optional chaining stops at a nullish receiver. `??` defaults only for null and undefined, preserving empty strings, false and zero. Here the final two expressions return `''` and `'missing'`.
+| Operation | Result |
+|---|---|
+| `JSON.parse(text)` | Converts valid JSON to JavaScript values. Invalid JSON throws a `SyntaxError`. |
+| `map` | Returns one result per entry. Here `titles` contains `''` and `undefined`. |
+| `filter` | Keeps matching rows in order. Here only the first row has a title property. |
+| `find` | Returns the first match or `undefined`. |
+| `?.` | Stops at a `null` or `undefined` receiver. |
+| `??` | Defaults only for `null` and `undefined`. The last expressions return `''` and `'missing'`. |
 
-Check `typeof 2`, `typeof '2'`, `2 === '2'`, `String(2)`, `Boolean('0')` and `Boolean('')`. Strict equality does no type conversion. Loose equality may convert types. A nonempty string is truthy even when its characters look like a negative choice. Decode each input according to its producer's schema.
+JSON can carry an explicit `null`. A missing property evaluates to `undefined` in JavaScript.
 
-An async function immediately returns a Promise, similar to a C# Task. JavaScript runs its synchronous prefix first. At `await`, the function suspends and the event loop can process other work. A Promise represents eventual fulfillment or rejection. The following REPL experiment illustrates the difference between starting work and observing completion.
+### Types and conversions
+
+- Compare `typeof 2` with `typeof '2'`. Try `2 === '2'`, then `String(2) === '2'`. Strict equality performs no conversion.
+- Compare `Boolean('0')` with `Boolean('')`. A nonempty string is truthy. Check how the producer encodes each field.
+
+### Asynchronous work
+
+In the same Node session, inspect the array before and after waiting for the results.
 
 ```js
 async function double(n) { return n * 2 }
@@ -46,47 +121,9 @@ console.dir(work)
 await Promise.all(work)
 ```
 
-The last value is `[4, 6]`. Promise.all preserves input order even if I/O completes in another order. The first rejection rejects the aggregate without cancelling sibling work. Use `try { await operation() } catch (error) { console.error('read failed', error) }` around the point where rejection is observed. A detached operation can escape that catch. `forEach` discards callback results and returns undefined. Use it for synchronous effects. To process work sequentially, use a `for...of` loop with await.
+- **Start.** An async function returns a Promise. Its body runs synchronously until the first `await` suspends it.
+- **Completion.** `Promise.all` returns results in input order, here `[4, 6]`. The first rejection rejects the aggregate. Other operations can keep running.
+- **Errors.** Catch rejections where you wait for the work, for example `try { await operation() } catch (error) { console.error('read failed', error) }`.
+- **Sequence.** `forEach` discards callback results. Use a `for...of` loop with `await` when each operation depends on the previous one.
 
-## Run a working library catalog
-
-Read `learn/reading.mjs` and the two shelf files. Each shelf is read asynchronously, parsed and filtered. The CLI prints groups in requested order and exits. Every command below starts a fresh process from this lab directory.
-
-```sh
-make setup           # node --check on both .mjs entry points
-make learn           # node learn/reading.mjs
-node learn/reading.mjs travel history
-node learn/reading.mjs absent
-```
-
-The default stderr log says two shelves were requested. Stdout lists `history Clay tablets`, then `travel Rail journeys`. Reversing the names reverses output. A missing shelf gives a nonzero exit and a `Catalog unavailable` trace. Locate the failing filename and first application frame. Move a diagnostic from just before to just after the file read. Which log can be skipped on failure?
-
-## Investigate the bulletin
-
-```text
-Command → subscription export → audience / one subscription / draft renderer → JSON
-                                                        ↑
-                                                   subject.txt
-```
-
-Read `exercise/subscriptions.json` and the subject. Preview honors opt-ins. Lookup accepts a decimal ID and returns a channel with its label, falling back to `Community` only for absent labels. Compose receives explicitly chosen channels, independent of preview, and prints complete drafts in export order. The following examples give the acceptance criteria.
-
-| Check | Run from this directory | Expected |
-|---|---|---|
-| preview · 01 | `make up` or `node exercise/bulletin.mjs preview` | `["library","park"]` |
-| lookup · 02 | `node exercise/bulletin.mjs lookup 41` | `{"channel":"library","label":"Community"}` |
-| lookup · 02 | `node exercise/bulletin.mjs lookup 43` | park with an empty label |
-| compose · 03 | `node exercise/bulletin.mjs compose park,library` | library then park, each with subject `Weekend hours` |
-| unknown / empty | lookup 999 / compose pool | `null` / `[]` |
-
-Before editing, predict the shape of a single row, a lookup result and one rendered draft. Choose where to inspect them. Use `console.error({ type: typeof value, array: Array.isArray(value) })` for shape and `console.dir(value, { depth: 3 })` for synthetic data only. The latter writes to stdout, so remove it before checking JSON. Place short start/end logs around work and compare with the final output. For a breakpoint run `node inspect exercise/bulletin.mjs lookup 41`, use `sb('bulletin.mjs', N)` with a line number inside run, then `cont` and `repl`. Avoid logging real recipients or message contents.
-
-## Verify
-
-```sh
-make test                       # node tests/check.mjs
-make test TEST=lookup           # node tests/check.mjs lookup
-make verify
-```
-
-All six checks should pass. Use the check IDs in the table. Open `hints/issue-01/hint-1.md` and progress to hints 2 and 3 only when needed, substituting the issue number. Each batch exits on its own. `make down` and `make reset` explain the lifecycle. There is no generated state or background service. Edits persist.
+Enter `.exit` to leave Node.

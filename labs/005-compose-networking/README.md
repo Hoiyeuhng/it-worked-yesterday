@@ -1,10 +1,8 @@
 # 005 · Docker Compose and networking
 
-2/5 · 30–40 minutes
+2/5 · 30–40 minutes · Docker, Compose v2.24+, Node.js 22+, Make, curl
 
-The theatre's ticket counter and occupancy report share a database. Both processes start. Operators still cannot see which seats are free, and the dashboard says the API is healthy during a database outage. Your goal is to trace a request **from the caller's network namespace** and test readiness under failure.
-
-Use Docker with Linux containers and Compose v2.24+ or newer, Node.js 22+ on the host, Make and curl. Reserve loopback ports 18505, 18506, 18515 and 18532. Internet access is needed for the first build. The images run on arm64 and amd64. All data and credentials are local disposable fixtures. Run one copy of the lab per engine. Start in this directory.
+The theatre's ticket counter and occupancy report share a database. Both processes start, but operators cannot see which seats are free. The dashboard even reports a healthy API during a database outage. Trace each request from the caller's network namespace.
 
 ## TL;DR
 
@@ -14,6 +12,12 @@ Use Docker with Linux containers and Compose v2.24+ or newer, Node.js 22+ on the
 
 ## Setup and tests
 
+- **Engine** — Use a local Docker engine running Linux containers. The first build needs internet access.
+- **Ports** — Reserve loopback ports 18515 for the library, 18505 and 18506 for the theatre, and 18532 for local database tools.
+- **Workspace** — Start in this lab directory. Run one copy per engine. The credentials and data are disposable local fixtures.
+
+**The full test briefly stops and restarts the theatre database.** If interrupted, run `make up` to restore the stack.
+
 ```sh
 make setup
 make learn
@@ -21,41 +25,32 @@ make up
 make test
 ```
 
-The full test briefly restarts the lab database. After editing `exercise/`, run `make up` and `make verify`. Finish with `make down` to stop both stacks and keep the data.
+1. Expect the library visit check to pass. Both stacks run in the background.
+2. Record the theatre failures. You can repeat the read-only checks individually with `make test TEST=seats` or `make test TEST=summary`.
+3. After editing `exercise/`, run `make up` to recreate the services. Finish with `make verify` and `make down`.
 
 ## Learn with a library shelf
 
 ```text
 Host :18515 → api:8080 → db:5432 → records volume
-                 live       ready for SQL
 ```
 
-Read these files in `learn/` before running them.
+### 1. Compare visits before and after replacing the API
 
-| File | What to trace |
-| --- | --- |
-| compose.yaml | Services, environment, port publication, startup dependencies and storage |
-| Dockerfile, package*.json | A locked install of the PostgreSQL client inside the image |
-| seed.sql | The PostgreSQL image runs this only when initializing a new data directory |
-| server.mjs | A pool reuses connections. Each awaited query finishes before its result is read. |
-
-Compose creates a network for a project. Each service name gets a DNS record there. Like a Kubernetes Service name, it lets clients avoid hardcoded addresses. The underlying routing and readiness rules differ. A Compose health check records a status and can gate startup. It does not automatically remove an unhealthy instance from DNS or stop forwarding a published port.
-
-`localhost` belongs to the process's own network namespace. The host reaches a published host port. Containers on the project network use a service name and its listening port, even when no port is exposed to the host. A mapping like `127.0.0.1:18515:8080` connects those two address spaces.
-
-Compose evaluates `${IWY005_SHELF:-History}` from the shell or a local `.env` before creating containers. `environment` passes the resulting value to Node. Inspect the rendered configuration and compare it with what the running process sees. Keep real credentials out of logs, screenshots and shared config output.
+After `make learn`, read the count, add a visit and change the shelf.
 
 ```sh
-make setup
-make learn
 curl -sS http://127.0.0.1:18515/visits
 curl -sS -X POST http://127.0.0.1:18515/visits
 IWY005_SHELF=Community make learn
+curl -sS http://127.0.0.1:18515/visits
 ```
 
-A new database starts at zero. Each `make learn` verifies one extra visit. Expect `{"shelf":"History","visits":1}` after the first smoke check. The POST increments the count. Recreating the API changes the shelf while the volume keeps the visits.
+On a fresh volume, expect `{"shelf":"History","visits":1}` first. The POST adds one visit. Each `make learn` also adds one, so the last response should show `Community` and 3 visits.
 
-Practice the underlying CLI in the **learn directory**. Use a second terminal for requests when running `docker compose up --build` in the foreground. The detached equivalent below waits for healthy services.
+### 2. Inspect the running stack
+
+Switch to `learn/`. The detached `up` waits for healthy services and restores the default shelf. Keep rendered configuration private because it includes database credentials.
 
 ```sh
 cd learn
@@ -66,27 +61,51 @@ docker compose logs --tail 20 api db
 docker compose exec api node -e "require('node:dns').lookup('db', console.log)"
 docker compose exec db psql -U visitor -d venue -c 'SELECT count(*) FROM visits'
 docker compose run --rm --no-deps api node -p 'process.env.PGHOST'
+curl -sS http://127.0.0.1:18515/visits
 ```
 
-`exec` runs inside an existing container. `run` creates a fresh one-off container and does not publish the service's host ports by default. The DNS lookup should report an address on the project network. The SQL count and HTTP count should match. A new `up` without the shell override restores the default shelf.
+Compare the SQL and HTTP counts. Check that the address for `db` belongs to the project network.
 
-### Observe a real outage
+- `exec` runs a command in an existing container.
+- `run` creates a one-off container. By default it skips the service's published host ports.
+- `docker compose up --build` runs in the foreground. If you choose that mode, send requests from another terminal and press Ctrl-C to stop the stack.
 
-`depends_on` in short form orders startup. With `condition: service_healthy`, Compose waits for the database health check before starting the API. PostgreSQL's `pg_isready` checks whether the server accepts connections. The application still needs its own working credentials, database and schema. After startup, a dependency can disappear. Check both endpoints and allow several probe intervals for health status to change.
+### 3. Observe an outage
+
+Stay in `learn/`. Check readiness before stopping the database, then compare the two endpoints.
 
 ```sh
+curl -i http://127.0.0.1:18515/ready
 docker compose stop db
 curl -i http://127.0.0.1:18515/live
 curl -i http://127.0.0.1:18515/ready
 docker compose ps -a
 docker compose logs --tail 15 api
+```
+
+Expect `/live` to stay at 200 and `/ready` to drop from 200 to 503. Repeat `docker compose ps -a` after several probes. An idle connection may close when the database stops.
+
+Restore the database and confirm that a new query succeeds. Expect `/ready` to return 200 again. Then leave the library directory.
+
+```sh
 docker compose up -d --wait
 curl -i http://127.0.0.1:18515/ready
 docker compose down
 cd ..
 ```
 
-Expect 200 for liveness, 503 for readiness, and eventually 200 again. An idle socket can close when the database stops. Look for a later query that opens a new connection. Never rely on a fixed sleep for startup.
+### What controls each observation?
+
+| Observation | Where to look in `learn/` |
+| --- | --- |
+| Shelf name | Set `IWY005_SHELF` on the `make learn` command so Compose and the host check see the same value. The service defaults to `History`. |
+| Visit count | PostgreSQL runs `seed.sql` only when initializing a new data directory. The volume survives container replacement. |
+| Query result | `Dockerfile` installs the client from the npm lockfile. In `server.mjs` a pool reuses connections and each `await` waits for the query result. |
+| Caller address | Each container has its own `localhost`. Compose DNS resolves service names on the project network. The host uses a published port such as `127.0.0.1:18515:8080`. |
+| Startup | Short-form `depends_on` orders startup. With `condition: service_healthy`, Compose waits for the dependency's health check. |
+| Readiness | `pg_isready` checks whether PostgreSQL accepts connections. The application still needs valid credentials, a database and its schema. |
+
+Compose keeps forwarding published ports and resolving service names even when a health check fails. Watch the probes to track recovery.
 
 ## Investigate the theatre
 
@@ -96,35 +115,70 @@ Box office :18505 → api:8080    ─┐
 Supervisor :18506 → report:8080 ─┘
 ```
 
-The two HTTP services use the same image with different roles. Read `exercise/seed.sql` for the expected data. Both endpoints should work from the host. Leave the host mapping for local database tools configurable.
+### 1. Reproduce one symptom
+
+From the lab directory, compare the two services with [the seat data](exercise/seed.sql). Both run the same image in different roles.
 
 ```sh
 make up
-make test
+make test TEST=seats
+make test TEST=summary
 curl -i http://127.0.0.1:18505/seats
 curl -i http://127.0.0.1:18506/summary
 make logs
 ```
 
-`make up` runs `docker compose -p iwy005-seats -f exercise/compose.yaml up -d --build`. Use `cd exercise` to run the shorter CLI commands from the example against this stack. Check `docker compose ps -a`, then compare `docker compose config` with `docker compose exec api node -p 'process.env.PGHOST'`. Check the report separately. Use `cd ..` before running Make again. Recreate services after changing Compose configuration. A restart alone keeps old settings.
+| Hint | Check | Expected behavior |
+| --- | --- | --- |
+| [01](hints/issue-01/hint-1.md) | `seats` | GET /seats returns 200 with A1 available, A2 taken and B1 available, in order. |
+| [02](hints/issue-02/hint-1.md) | `summary` | GET /summary returns 200 with `{"available":2}`. |
+| [03](hints/issue-03/hint-1.md) | `readiness` | API `/ready` goes from 200 to 503 during the outage and back to 200 afterward. Compose marks the API unhealthy, then healthy again. `/live` stays at 200. |
 
-| Check | Contract |
+`make test TEST=readiness` triggers the same outage as the full suite. Allow tens of seconds for consecutive probes. A failing check exits nonzero. To run a check directly, try `node tests/check.mjs exercise seats`.
+
+### 2. Inspect each caller
+
+Predict the address and port each caller should use. Compare the rendered configuration with the running processes.
+
+```sh
+cd exercise
+docker compose ps -a
+docker compose config
+docker compose exec api node -p 'process.env.PGHOST'
+docker compose exec report node -p 'process.env.PGHOST'
+cd ..
+```
+
+| Signal | Next question |
 | --- | --- |
-| seats | GET /seats returns HTTP 200 with A1 available, A2 taken and B1 available, in order. |
-| summary | GET /summary returns HTTP 200 with `{"available":2}`. |
-| readiness | During a database outage, the API stays live but becomes unhealthy in Compose. Once connectivity is restored it recovers. |
+| `ENOTFOUND` | Can the caller resolve the name? |
+| `ECONNREFUSED` | Is anything listening at that address and port? |
+| PostgreSQL `28P01` | Why did the server reject the password? |
+| HTTP 503 | Which underlying error did the handler catch? |
 
-`make test TEST=seats` and `make test TEST=summary` just read data. **The full suite and `TEST=readiness` briefly stop and restart only the exercise database.** They observe consecutive probes and may take tens of seconds. If interrupted, run `make up`. A nonzero exit is expected until the selected contract works. The direct runner is `node tests/check.mjs exercise seats`. Use `make verify` for the full suite after each round of changes.
+After an awaited query, try `console.log({ rows: result.rowCount, isArray: Array.isArray(result.rows) })`. If it never prints, capture the error code and first application frame in the catch path. Never log the pool or connection string.
 
-### Investigate before editing
+**Hints.** Select an issue number in the table to open the first hint. Try one experiment before reading the next hint in the same directory.
 
-1. Decide which caller to observe. Predict which DNS name should resolve and which port should accept a connection. A query from the host cannot establish what the caller sees.
-2. Locate the first failed boundary. `ENOTFOUND` suggests name resolution, `ECONNREFUSED` suggests a reachable address with no accepting listener, and PostgreSQL error `28P01` means the server rejected a password. A 503 alone cannot tell them apart.
-3. Choose a log near a connection or query. For this local fixture try `console.log({ host, port, type: typeof port })` after reading those two environment values. Or inspect `console.log({ rows: result.rowCount, isArray: Array.isArray(result.rows) })` immediately after an awaited query. If it never prints, log the error code and the first relevant application frame in the catch path. Never log the pool object or a connection string.
-4. Change one setting, run `make up`, then rerun one check. Keep both services communicating on the Compose network. Verify the restored stack with a different host publication using `IWY005_DB_PORT=18533 make up` and `IWY005_DB_PORT=18533 make verify` if 18533 is free.
+### 3. Verify and clean up
 
-## Hints and cleanup
+Keep service traffic on the Compose network and the host database port configurable. Change one setting at a time.
 
-The checks correspond to `hints/issue-01/` (seats), `issue-02/` (summary) and `issue-03/` (readiness). Open only the next file as needed, starting with `cat hints/issue-01/hint-1.md`, then levels 2 and 3.
+```sh
+make up
+make verify
+```
 
-`make down` removes the two lab stacks' containers and networks while retaining volumes. `make reset` runs `down --volumes` for **iwy005-learn** and **iwy005-seats**, deleting their visits and seat data. The next start reruns the seed files. Both preserve code changes and cached images.
+`make up` runs `docker compose -p iwy005-seats -f exercise/compose.yaml up -d --build`. Restarting an existing container keeps its old settings.
+
+If 18533 is free, repeat with a different host port.
+
+```sh
+IWY005_DB_PORT=18533 make up
+IWY005_DB_PORT=18533 make verify
+```
+
+- `make down` removes both stacks' containers and networks. It keeps their volumes.
+- `make reset` runs `down --volumes` for `iwy005-learn` and `iwy005-seats`. This **deletes all visits and seat data**. The next start reruns the seed files.
+
+Both commands preserve your source edits and cached images.

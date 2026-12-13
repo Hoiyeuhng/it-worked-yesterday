@@ -2,7 +2,7 @@
 
 2–3/5 · 30–45 min · Node.js 22+, curl, Make · no external packages
 
-A venue's reservation API looks healthy during an outage. Customers see inconsistent bookings after retrying, and rolling restarts can interrupt accepted work. Your objective is to preserve a predictable HTTP contract across failures.
+A reservation API looks healthy during an outage. Customers see inconsistent bookings after retrying, and rolling restarts can interrupt accepted work.
 
 ## TL;DR
 
@@ -12,20 +12,76 @@ A venue's reservation API looks healthy during an outage. Customers see inconsis
 
 ## Setup and tests
 
+Open two terminals in this lab directory.
+
+1. **Terminal A** — Check both entry files and start the working weather API in the foreground.
+
+   ```sh
+   make setup
+   make learn
+   ```
+
+2. **Terminal B** — Request a forecast. Expect HTTP 200 and `{"sky":"clear"}`.
+
+   ```sh
+   base=http://127.0.0.1:4808
+   curl -i "$base/forecast"
+   ```
+
+3. **Terminal A** — Try the weather experiments below or type `quit` and press Return.
+4. **Terminal B** — Run `make test` to expose the reservation failures. After editing `exercise/server.mjs`, run `make verify`. Tests start fresh sessions on ephemeral ports.
+
+If port 4808 is busy, use `PORT=4908 make learn` and `PORT=4908 make up`. Change `base` in terminal B to match.
+
+## Experiment with the weather service
+
+In terminal A, type one command at a time and press Return. In B, repeat these requests after each change.
+
 ```sh
-make setup
-make learn
+curl -i "$base/forecast"
+curl -i "$base/live"
 ```
 
-In another terminal, run `curl -i http://127.0.0.1:4808/forecast`. Type `quit` in the first terminal to stop the demo. Tests start fresh sessions.
+| Enter in A | What to observe |
+| --- | --- |
+| `interrupt` | One downstream 503, then success. Compare the attempt numbers in A with the final HTTP response in B. |
+| `offline` | Three downstream 503s exhaust the retry budget. The forecast returns 503 while `/live` stays at 200. |
+| `stall` | The dependency leaves the request unanswered. The forecast returns 504 at the deadline. |
+| `normal`, then `restart` | The dependency reopens its listener on the same port. Confirm that forecasts recover. |
+| `drain` | The launcher sends SIGTERM to the API. Look for `draining` and `stopped` events as the session ends. |
+
+Read `learn/server.mjs` and predict which responses trigger a retry. To repeat the experiment, run `make learn` again. End the weather session before starting reservations.
+
+## Investigate reservations
+
+### 1. Establish a control
+
+Run `make up` in terminal A. In B, run these requests. Use a synthetic key for each new booking.
 
 ```sh
-make test
+curl -i "$base/live"
+curl -i "$base/ready"
+curl -i -X POST -H 'Idempotency-Key: demo-1' "$base/reserve"
 ```
 
-Edit `exercise/` and run `make verify` to check recovery.
+Type `count` in A to see the total. The `restart` command cycles only the dependency listener and keeps the ledger. Ending the session discards it.
 
-## Learn the failure boundaries
+### 2. Compare six checks
+
+Use `make test TEST=outage` in terminal B to run one row. Substitute any test ID below. Automated checks have their own ledger and fault controls.
+
+| Test ID · issue | Experiment | Required result |
+| --- | --- | --- |
+| healthy | In normal mode, check both probes and POST with two different keys. | Both probes return 200. Two seats are stored. |
+| outage · [01](hints/issue-01/hint-1.md) | Type `offline` and repeat the probes and a new booking. | Live stays 200. Ready and new reservations return 503. |
+| restart | Type `normal`. Run `make test TEST=restart` to probe during a controlled gap in connectivity. | Ready returns 503 during the gap, then 200 after reconnection. |
+| timeout | Type `stall`, POST with a new key and check liveness. Restore `normal`. | The POST returns 504. Live stays 200. |
+| replay · [02](hints/issue-02/hint-1.md) | Note the count. Type `interrupt`, POST with a fresh key, then repeat the same request. | Both responses identify the same seat. The count increases by one. |
+| drain · [03](hints/issue-03/hint-1.md) | Run `make test TEST=drain`. The dependency holds a reservation until SIGTERM reaches the API. | The caller receives a complete 200 response before clean exit. |
+
+The drain check controls when the request resumes. You can reproduce the timing without sleeps or racing the keyboard.
+
+### 3. Trace the first divergence
 
 ```text
 curl → HTTP API (child process) → local HTTP dependency → in-memory records
@@ -34,66 +90,42 @@ curl → HTTP API (child process) → local HTTP dependency → in-memory record
                 └──────── run.mjs ────────┘
 ```
 
-The dependency models a database-backed service using a local in-memory ledger. Both network hops use real loopback HTTP. No database installation or external service is required. Inspect `shared/request.mjs` first. It provides the 800 ms per-attempt deadline, backoff and structured logging. `shared/dependency.mjs` implements controlled faults. The launcher owns the child and fixture. Change application behavior in `exercise/server.mjs`.
+Both hops use loopback HTTP. Read `shared/request.mjs` for the deadline, backoff and logs, and `shared/dependency.mjs` for the faults. Choose two points to observe.
 
-- **Liveness and readiness.** Liveness asks whether the process can serve requests. Readiness asks whether sending business traffic is useful. A database connection refusal may surface as `TypeError: fetch failed` with the cause `ECONNREFUSED`. A reachable dependency may also return an HTTP error. Compare transport, HTTP status and payload separately. A dependent service should recover when connectivity returns.
-- **Timeouts.** Without a deadline, a hung request can occupy a connection indefinitely. `AbortSignal.timeout(800)` interrupts a stalled fetch, including body reads. This service translates a deadline to 504. Stopping the caller's wait cannot undo work already committed elsewhere.
-- **Retry budgets.** The demo gives a 503 at most two retries. Exponential backoff doubles the delay ceiling per attempt. Full jitter selects a random delay below that ceiling so clients avoid retrying in lockstep. Here the first two ceilings are 40 and 80 ms. Individual waits vary, but acceptance never depends on a precise duration. Production systems also need an overall deadline and should avoid retrying invalid requests.
-- **Idempotency.** A payment or reservation may commit even if its acknowledgement is lost. A logical operation should have the same effect when repeated. A keyed ledger can return the existing result. A real database should enforce uniqueness atomically, bind the key to the caller and payload, and retain it across restarts.
-- **Shutdown.** SIGTERM asks a process to stop. A draining service stops taking new work, completes accepted requests and releases resources. `server.close` stops the listener and reports completion asynchronously. In a real service, also remove readiness, close database pools and bound the grace period. Immediate process exit can interrupt pending I/O.
+- **Before a call** — Record an operation label and attempt number. Keep keys and customer data out of logs.
+- **After the await** — Try `console.error({ status: result.status, kind: typeof result.body })`. Compare the HTTP status with the payload.
+- **On connection failure** — Inspect `error.cause?.code` and the first application frame. A refused connection can appear as `TypeError: fetch failed` with cause `ECONNREFUSED`.
+- **During shutdown** — Compare `res.on('finish', () => log('response-finished'))` with the shutdown event.
 
-## Explore a working weather service
+To pause in the route, enable automatic child attachment in a debugger and launch `node run.mjs exercise`. A long pause can itself trigger a timeout. Repeat the experiment without pausing.
 
-Use two terminals in the lab. Setup runs `node --check` on both entry files. Learn runs `node run.mjs learn`. Set `PORT=4908 make learn` to change the client port if needed and adjust curl accordingly.
-
-```sh
-make setup
-make learn
-```
-
-Use terminal B for requests. In terminal A, type a mode name and press Return. The API logs JSON events alongside the controls.
-
-```sh
-base=http://127.0.0.1:4808
-curl -i "$base/forecast"
-curl -i "$base/live"
-```
-
-1. Expect 200 with `{"sky":"clear"}`. Read `learn/server.mjs` and correlate the attempt number with the HTTP result.
-2. Enter `interrupt` and repeat the forecast. A one-shot 503 is followed by a success. Enter `offline` and retry. Three 503 responses exhaust the budget, while live stays 200.
-3. Enter `stall` and retry. A request remains unanswered until the deadline produces 504. Enter `normal`, then `restart`. The dependency listener reopens on its own port. Confirm that forecasts recover.
-4. Enter `drain` to send SIGTERM to this session's child. Look for draining and stopped events. Restart with the same command. Enter `quit` before moving on.
-
-## Investigate reservations
-
-Run `make up` or `node run.mjs exercise` in terminal A. Use B for these probes. Every POST requests one seat for a synthetic operation. No user data is required.
-
-```sh
-base=http://127.0.0.1:4808
-curl -i "$base/live"
-curl -i "$base/ready"
-curl -i -X POST -H 'Idempotency-Key: demo-1' "$base/reserve"
-```
-
-| Check | Experiment and acceptance criteria |
-|---|---|
-| healthy | Under normal conditions both probes return 200. Two different keys create two seats. Type `count` in A to see the total. |
-| outage · 01 | Set `offline`. Live should remain 200. Ready and new reservations should return 503. |
-| restart | Restore `normal`. The automated check stops the dependency, probes during the gap and reconnects to the same address. Expect 503 then 200 for readiness. |
-| timeout | Set `stall`, POST with a new key and expect 504. Restore `normal` and verify liveness. |
-| replay · 02 | Note the count. Set `interrupt`, POST with a fresh key and repeat the same request. Expect the same seat twice and a count increase of one. |
-| drain · 03 | Run `make test TEST=drain`. A controlled gate holds a request at the dependency until SIGTERM reaches the API. The original caller should receive a complete 200 response before clean exit. |
-
-The automated gate avoids a race with typing. No sleeps are needed to trigger failures. The `restart` command cycles the fixture's listener while preserving the in-memory ledger. Quitting the entire session discards it.
-
-Choose two boundaries to instrument. Before a call, record an operation label and attempt number. After the await, inspect `console.error({ status: result.status, kind: typeof result.body })`. For a connection error inspect `error.cause?.code` and the first application frame in the stack. Compare `res.on('finish', () => log('response-finished'))` with the shutdown event. Keep keys and customer data out of logs. To inspect a suspended request, use a debugger with automatic child attachment on `node run.mjs exercise` and set a breakpoint in the route. Pausing longer than the deadline can itself change observed behavior. Confirm hypotheses without pausing.
+**Hints.** Select an issue number in the table to open the first hint. Try one experiment before reading the next hint in the same directory.
 
 ## Verify and reset
 
-```sh
-make test
-make test TEST=drain
-make verify
-```
+1. After edits, type `quit` and restart `make up` to reload the interactive API.
+2. Rerun the targeted check, then the full suite. All six groups must pass.
 
-Raw equivalents are `node tests/check.mjs` and `node tests/check.mjs drain`. Tests start fresh sessions on ephemeral ports. All six groups must pass. Start with `hints/issue-01/hint-1.md` for the matching issue and move one level at a time. `make logs`, `make down` and `make reset` describe the foreground controls. Enter `drain` or `quit` in the running terminal, then relaunch for a fresh ledger. No files or unrelated processes are removed.
+   ```sh
+   make test TEST=drain
+   make verify
+   ```
+
+3. Enter `drain` or `quit` in A to end that session. Relaunch for a fresh ledger. No files or unrelated processes are removed.
+
+`make logs`, `make down` and `make reset` print reminders. The running terminal owns the controls.
+
+## Reference
+
+| Concept | What to watch for |
+| --- | --- |
+| Liveness | Can the process answer a probe? |
+| Readiness | Can the service handle business traffic with its current dependencies? Check recovery when connectivity returns. |
+| Deadline | `AbortSignal.timeout(800)` covers each fetch and body read. A timeout ends the wait but cannot undo work committed elsewhere. |
+| Retry budget | The demo retries a 503 at most twice. Exponential backoff doubles the delay ceiling from 40 to 80 ms. Full jitter picks a random delay below each ceiling. |
+| Idempotency | A reservation can commit before its acknowledgement is lost. Repeating the same logical operation should have the same effect. |
+| Shutdown | A draining service stops taking new work and finishes accepted requests. `server.close` reports completion asynchronously. Immediate exit can interrupt pending I/O. |
+
+In production, bound total retry time and avoid retrying invalid requests. Enforce uniqueness atomically, bind keys to callers and payloads, and retain results across restarts. During shutdown, withdraw readiness, close database pools and bound the grace period.
+
+**Raw commands** — Setup runs `node --check` on both entry files. Launch with `node run.mjs learn` or `node run.mjs exercise`. Run `node tests/check.mjs` for all checks or `node tests/check.mjs drain` for one.
