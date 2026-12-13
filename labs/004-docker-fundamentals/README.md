@@ -52,11 +52,11 @@ curl -sS http://127.0.0.1:18414/
 
 The smoke check visits twice. On a new volume your first curl returns `{"team":"Museum","note":"Doors open at 10.","count":3}`. Logs show `visit 3`. Recreating changes the team and keeps counting.
 
-Try the raw commands below after `make down`. The volume already exists. Stop the foreground process with Ctrl-C in its terminal. The separate read-only bind mount supplies an alternate file path.
+Try the raw commands below after `make down`. The volume already exists. The separate read-only bind mount supplies an alternate file path. Use Ctrl-C in the foreground terminal to stop the container and free port 18414. The `--init` flag runs a small init process as PID 1 and forwards the interrupt to Node.
 
 ```sh
 docker build --label iwy.lab=004 -t iwy004-notice:local learn
-docker run --rm --publish 127.0.0.1:18414:8080 --env TEAM=Archive \
+docker run --rm --init --publish 127.0.0.1:18414:8080 --env TEAM=Archive \
   --mount type=volume,src=iwy004-visits,dst=/state \
   --mount "type=bind,src=$PWD/learn/note.txt,dst=/input.txt,readonly" \
   iwy004-notice:local /input.txt

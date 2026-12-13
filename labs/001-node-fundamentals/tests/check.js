@@ -36,14 +36,18 @@ for (const [key, title, cwd, args, env, expected] of selected) {
   let pass = result.status === 0;
   if (pass && key === 'label') pass = result.stdout.trim() === expected;
   else if (pass) {
-    const report = JSON.parse(result.stdout);
+    let report;
+    try { report = JSON.parse(result.stdout); } catch { report = undefined; }
     const reference = JSON.parse(expected);
-    pass = report.hub === reference.hub && report.parcels === reference.parcels;
+    pass = report?.hub === reference.hub && report?.parcels === reference.parcels;
   }
   console.log(pass ? '[PASS]' : '[FAIL]', title);
   if (!pass) {
     failures.push(key);
-    console.error(result.stderr.trim() || 'Observed: ' + result.stdout.trim());
+    if (result.stderr.trim()) console.error(result.stderr.trim());
+    if (result.status === 0 || result.stdout) {
+      console.error('Observed stdout:', result.stdout.trim() || '(empty)');
+    }
   }
 }
 if (baseline) assert.deepEqual(failures, ['label', 'hub', 'scheduler']);
