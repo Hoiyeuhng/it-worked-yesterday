@@ -5,45 +5,75 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const app = path.join(root, 'exercise');
 const guide = path.join(root, 'learn');
-function run(script, dir, args, settings = {}) {
-  const env = { PATH: process.env.PATH, ...settings };
+
+function run(script, { cwd, args = [], env = {} }) {
   const child = spawnSync(process.execPath, [script, ...args], {
-    cwd: dir, env, encoding: 'utf8', timeout: 5000
+    cwd, env: { PATH: process.env.PATH, ...env }, encoding: 'utf8', timeout: 5000
   });
   if (child.error) throw child.error;
   return child;
 }
 
+function matchesOutput(stdout, expected) {
+  if (typeof expected === 'string') return stdout.trim() === expected;
+  let report;
+  try {
+    report = JSON.parse(stdout);
+  } catch {
+    return false;
+  }
+  return report?.hub === expected.hub && report?.parcels === expected.parcels;
+}
+
+const dailyReport = { hub: 'north', parcels: 12 };
 const tasks = [
-  ['daily', 'Default report shows 12 parcels at north', app, [], {}, '{"hub":"north","parcels":12}'],
-  ['label', 'Production label prints for the default hub', app, ['--label'], {}, 'NORTH | 12 parcels'],
-  ['hub', 'South report shows 7 parcels', app, [], { HUB: 'south' }, '{"hub":"south","parcels":7}'],
-  ['scheduler', 'Scheduled run produces the same daily report', root, [], {}, '{"hub":"north","parcels":12}']
+  {
+    id: 'daily',
+    title: 'Default report shows 12 parcels at north',
+    cwd: app,
+    expected: dailyReport
+  },
+  {
+    id: 'label',
+    title: 'Production label prints for the default hub',
+    cwd: app,
+    args: ['--label'],
+    expected: 'NORTH | 12 parcels'
+  },
+  {
+    id: 'hub',
+    title: 'South report shows 7 parcels',
+    cwd: app,
+    env: { HUB: 'south' },
+    expected: { hub: 'south', parcels: 7 }
+  },
+  {
+    id: 'scheduler',
+    title: 'Scheduled run produces the same daily report',
+    cwd: root,
+    expected: dailyReport
+  }
 ];
 
-const id = process.argv[2];
-const baseline = id === '--baseline';
+const requested = process.argv[2];
+const baseline = requested === '--baseline';
 if (baseline) {
-  const demo = run(path.join(guide, 'trail.js'), root, ['ridge'], { TRAIL_UNIT: 'mi' });
+  const demo = run(path.join(guide, 'trail.js'), {
+    cwd: root, args: ['ridge'], env: { TRAIL_UNIT: 'mi' }
+  });
   assert.equal(demo.status, 0, demo.stderr);
   assert.equal(demo.stdout.trim(), 'ridge 7.5 mi');
 }
-const selected = tasks.filter(([key]) => !id || baseline || id === key);
+const selected = tasks.filter(task => !requested || baseline || requested === task.id);
 assert.ok(selected.length, 'Choose daily, label, hub or scheduler');
 const failures = [];
-for (const [key, title, cwd, args, env, expected] of selected) {
-  const result = run(path.join(app, 'dispatch.js'), cwd, args, env);
-  let pass = result.status === 0;
-  if (pass && key === 'label') pass = result.stdout.trim() === expected;
-  else if (pass) {
-    let report;
-    try { report = JSON.parse(result.stdout); } catch { report = undefined; }
-    const reference = JSON.parse(expected);
-    pass = report?.hub === reference.hub && report?.parcels === reference.parcels;
-  }
+for (const task of selected) {
+  const { id, title, expected } = task;
+  const result = run(path.join(app, 'dispatch.js'), task);
+  const pass = result.status === 0 && matchesOutput(result.stdout, expected);
   console.log(pass ? '[PASS]' : '[FAIL]', title);
   if (!pass) {
-    failures.push(key);
+    failures.push(id);
     if (result.stderr.trim()) console.error(result.stderr.trim());
     if (result.status === 0 || result.stdout) {
       console.error('Observed stdout:', result.stdout.trim() || '(empty)');

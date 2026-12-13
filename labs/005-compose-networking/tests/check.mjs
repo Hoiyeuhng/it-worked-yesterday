@@ -65,7 +65,7 @@ if (!selected || selected === 'summary') {
 if (!selected || selected === 'readiness') {
   const id = compose('ps', '-q', 'api')
   const health = () => JSON.parse(cli('inspect', '-f', '{{json .State.Health}}', id))
-  const wasReady = (await get(api, '/ready')).status === 200
+  const initialStatus = (await get(api, '/ready')).status
   console.log('Testing a short outage of the lab database. It will restart automatically.')
   let state, alive, ready
   try {
@@ -80,12 +80,13 @@ if (!selected || selected === 'readiness') {
   } finally {
     compose('up', '-d', '--wait', '--wait-timeout', '60', 'db')
   }
-  if (wasReady) {
+  if (initialStatus === 200) {
     await wait('API recovery', async () =>
       (await get(api, '/ready')).status === 200 && health().Status === 'healthy')
   }
   const outage = alive.status === 200 && alive.data.alive && ready.status === 503
-  check('Compose withdraws API health while storage is unavailable', outage && state.Status === 'unhealthy',
-    outage && state.Status === 'healthy')
+  check('The API is ready before and after the outage and unhealthy during it',
+    initialStatus === 200 && outage && state.Status === 'unhealthy',
+    initialStatus === 503 && outage && state.Status === 'healthy')
 }
 process.exitCode = failures ? 1 : 0

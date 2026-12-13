@@ -35,6 +35,7 @@ if (ci) {
 
 const cases = [
   ['healthy', 'Healthy service accepts distinct reservations', async (call, db) => {
+    assert.equal((await call('/live')).status, 200);
     assert.deepEqual(await call('/ready'), { status: 200, body: { ready: true } });
     assert.equal((await call('/reserve', 'first')).status, 200);
     assert.equal((await call('/reserve', 'second')).status, 200);
