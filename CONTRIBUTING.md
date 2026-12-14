@@ -1,6 +1,6 @@
 # Add one independent incident
 
-Start from an up-to-date main in a new worktree on a `codex/lab/NNN-topic` branch. Copy [the template](templates/exercise/README.md) into `labs/NNN-topic`. Keep every exercise file under that directory. Link the guide from the project catalog so learners can enter the new directory directly.
+Start from an up-to-date main in a new worktree on a `lab/NNN-topic` branch. Copy [the template](templates/exercise/README.md) into `labs/NNN-topic`. Keep every exercise file under that directory. Link the guide from the project catalog so learners can enter the new directory directly.
 
 The picker lists folders named `NNN-topic`. Add the lab to `tools/catalog.py` in the recommended order with its tool requirements. Keep the shared Make include at the end of the lab Makefile. Run `python3 tools/test_flow.py` to check the picker and completion rules. Put copyable setup and test commands near the top of each README. Explain which commands stay in the foreground and how to stop them.
 
