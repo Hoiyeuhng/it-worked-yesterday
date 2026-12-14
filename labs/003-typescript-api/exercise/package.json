@@ -1,0 +1,16 @@
+{
+  "name": "iwy-documents",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "tsc",
+    "start": "node --enable-source-maps dist/server.js"
+  },
+  "dependencies": { "express": "5.1.0" },
+  "devDependencies": {
+    "@types/express": "5.0.3",
+    "@types/node": "22.15.30",
+    "typescript": "5.8.3"
+  }
+}

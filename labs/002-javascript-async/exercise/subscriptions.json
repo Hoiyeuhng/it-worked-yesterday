@@ -1,0 +1,5 @@
+[
+  { "id": 41, "channel": "library", "subscribed": "true" },
+  { "id": 42, "channel": "museum", "subscribed": "false" },
+  { "id": 43, "channel": "park", "subscribed": "true", "label": "" }
+]

@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: probe
+spec:
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: client
+      image: busybox:1.37.0
+      imagePullPolicy: Never
+      command: ["sleep", "604800"]
+      resources:
+        requests: {cpu: 5m, memory: 4Mi}
+        limits: {cpu: 100m, memory: 32Mi}

@@ -1,0 +1,32 @@
+name: iwy009-archive
+services:
+  store:
+    image: postgres:17.5-alpine3.22
+    environment:
+      POSTGRES_USER: desk
+      POSTGRES_PASSWORD: local-desk
+      POSTGRES_DB: records
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "desk", "-d", "records"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - catalog:/var/lib/postgresql/data
+      - ./seed.sql:/docker-entrypoint-initdb.d/seed.sql:ro
+  api:
+    build: .
+    depends_on:
+      store:
+        condition: service_healthy
+    environment:
+      PGHOST: archive-db
+      PGPORT: "5432"
+      PGDATABASE: records
+      PGUSER: desk
+      PGPASSWORD: local-desk
+      COLLECTION: preview
+    ports:
+      - "127.0.0.1:18909:8080"
+volumes:
+  catalog:

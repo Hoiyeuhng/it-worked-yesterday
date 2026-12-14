@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fares
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: fares}
+  template:
+    metadata:
+      labels: {app: fares}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 2
+      containers:
+        - name: web
+          image: busybox:1.37.0
+          imagePullPolicy: Never
+          command: ["sh", "-ec"]
+          args:
+            - |
+              mkdir -p /www
+              echo "Single ticket 3" > /www/index.html
+              echo "ready" > /www/ready
+              echo "Serving fares on port 8080"
+              exec httpd -f -vv -p 8080 -h /www
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 2
+          resources:
+            requests: {cpu: 5m, memory: 4Mi}
+            limits: {cpu: 100m, memory: 32Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fares
+spec:
+  selector: {app: fares}
+  ports:
+    - {port: 80, targetPort: 8081}
