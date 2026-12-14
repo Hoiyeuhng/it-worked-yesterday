@@ -1,3 +1,4 @@
+import summarize from '../../../tools/report.cjs'
 import { execFileSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -33,14 +34,15 @@ if (mode === 'learn') {
 
 if (selected && !['seats', 'summary', 'readiness'].includes(selected))
   throw Error('Use TEST=seats, summary or readiness')
-let failures = 0
-function check(title, pass, expectedFailure) {
+const checks = [], failures = []
+function check(name, title, pass, expectedFailure) {
   if (mode === 'ci') {
     if (!expectedFailure || pass) throw Error('Unexpected starting state for ' + title)
     console.log('[EXPECTED FAILURE]', title)
   } else {
     console.log(pass ? '[PASS]' : '[FAIL]', title)
-    if (!pass) failures++
+    checks.push(name)
+    if (!pass) failures.push(name)
   }
 }
 const api = 18505, report = 18506
@@ -54,12 +56,12 @@ console.log('[PASS] Both HTTP processes are live and the fixture is available')
 if (!selected || selected === 'seats') {
   const { status, data } = await get(api, '/seats')
   const seats = Array.isArray(data) && data.map(s => s.code + '=' + s.available).join(',')
-  check('The box office displays all three seat states', status === 200 && seats === 'A1=true,A2=false,B1=true',
+  check('seats', 'The box office displays all three seat states', status === 200 && seats === 'A1=true,A2=false,B1=true',
     status === 503 && data.error === 'database unavailable')
 }
 if (!selected || selected === 'summary') {
   const { status, data } = await get(report, '/summary')
-  check('The report shows two available seats', status === 200 && data.available === 2,
+  check('summary', 'The report shows two available seats', status === 200 && data.available === 2,
     status === 503 && data.error === 'database unavailable')
 }
 if (!selected || selected === 'readiness') {
@@ -85,8 +87,8 @@ if (!selected || selected === 'readiness') {
       (await get(api, '/ready')).status === 200 && health().Status === 'healthy')
   }
   const outage = alive.status === 200 && alive.data.alive && ready.status === 503
-  check('The API is ready before and after the outage and unhealthy during it',
+  check('readiness', 'The API is ready before and after the outage and unhealthy during it',
     initialStatus === 200 && outage && state.Status === 'unhealthy',
     initialStatus === 503 && outage && state.Status === 'healthy')
 }
-process.exitCode = failures ? 1 : 0
+if (mode !== 'ci') summarize(checks, failures, ['seats', 'summary', 'readiness'])

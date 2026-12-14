@@ -4,8 +4,6 @@ APP = docker compose -p iwy005-seats -f exercise/compose.yaml
 .PHONY: setup learn up logs test verify down reset ci
 
 setup:
-	@docker version >/dev/null
-	@node -e 'if (process.versions.node.split(".")[0] < 22) process.exit(1)'
 	$(LEARN) config --quiet
 	$(APP) config --quiet
 
@@ -19,7 +17,7 @@ up:
 logs:
 	$(APP) logs --tail=35
 
-test verify:
+test:
 	node tests/check.mjs exercise "$(TEST)"
 
 down:
@@ -33,3 +31,6 @@ reset:
 
 ci: setup
 	@set -eu; trap '$(MAKE) down' EXIT; $(MAKE) learn; $(MAKE) up; node tests/check.mjs ci
+
+verify: test
+include ../../tools/lab.mk

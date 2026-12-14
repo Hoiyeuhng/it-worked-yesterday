@@ -1,3 +1,4 @@
+const summarize = require('../../../tools/report.cjs');
 const { spawnSync } = require('node:child_process');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -81,4 +82,4 @@ for (const task of selected) {
   }
 }
 if (baseline) assert.deepEqual(failures, ['label', 'hub', 'scheduler']);
-else process.exitCode = failures.length ? 1 : 0;
+else summarize(selected.map(task => task.id), failures, ['label', 'hub', 'scheduler']);

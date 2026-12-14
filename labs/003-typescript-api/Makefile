@@ -12,7 +12,7 @@ build:
 	npm --prefix exercise run build
 up: build
 	npm --prefix exercise start
-test verify: build
+test: build
 	node tests/check.mjs "$(TEST)"
 ci: setup check build
 	npm --prefix learn run build
@@ -22,3 +22,6 @@ down:
 reset:
 	@echo 'Removing local node_modules and compiled dist folders only. Stop foreground servers first.'
 	rm -rf learn/node_modules exercise/node_modules learn/dist exercise/dist
+
+verify: test
+include ../../tools/lab.mk

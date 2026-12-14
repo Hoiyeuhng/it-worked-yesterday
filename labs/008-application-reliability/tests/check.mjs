@@ -1,3 +1,4 @@
+import summarize from '../../../tools/report.cjs';
 import assert from 'node:assert/strict';
 import { deadline, session } from '../shared/session.mjs';
 
@@ -93,4 +94,4 @@ for (const [id, title, check] of selected) {
   }
 }
 if (ci) assert.deepEqual(failures, ['outage', 'replay', 'drain']);
-else process.exitCode = failures.length ? 1 : 0;
+else summarize(selected.map(([key]) => key), failures, ['outage', 'replay', 'drain']);

@@ -6,7 +6,7 @@ learn:
 	node run.mjs learn
 up:
 	node run.mjs exercise
-test verify:
+test:
 	node tests/check.mjs "$(TEST)"
 ci: setup
 	node tests/check.mjs --baseline
@@ -16,3 +16,6 @@ down:
 	@echo 'Enter drain in the running terminal to send SIGTERM to its own child.'
 reset:
 	@echo 'Enter quit in the running terminal and restart to clear its in-memory ledger. No files are changed.'
+
+verify: test
+include ../../tools/lab.mk

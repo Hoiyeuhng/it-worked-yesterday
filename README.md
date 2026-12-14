@@ -10,15 +10,16 @@ Each lab pairs a working example with a different application that fails in a re
 
 ## Your first run
 
-From the repository root, run the picker with Make and Python 3. It opens VS Code. On Linux, make sure `code` is on your PATH.
+Use Make and Python 3.9+ from the repository root. The picker opens VS Code. On Linux, make sure `code` is on your PATH. Lab 001 also needs Node.js 22+ and npm 10+.
 
 ```sh
 make start
 ```
 
 1. Enter `1` to open Lab 001 and its README. You can also open a [lab folder](labs/) directly in your preferred editor.
-2. In the lab directory, follow **Setup and tests**. Expect the working example to pass and the first exercise tests to fail.
-3. Edit `exercise/`, rebuild or restart as the guide directs, then run `make verify`. Follow the lab’s cleanup steps before moving on.
+2. In the lab terminal, follow **Setup and tests**. Run `make doctor` to check your tools at any time. `make setup` includes this check.
+3. Expect the working example to pass and the first exercise tests to fail. Read the summary below the diagnostics. Try the suggested command to rerun a single check.
+4. Edit `exercise/`, rebuild or restart as the guide directs, then run `make verify`. Follow the cleanup steps and run `make start` from the same directory to continue.
 
 ## Practice order
 
@@ -36,7 +37,13 @@ The table follows the [recommended learning path](docs/learning-path.md). Lab nu
 | 007 | [`007-kubernetes-troubleshooting`](labs/007-kubernetes-troubleshooting/README.md) | Kubernetes on kind | 2 | 30–40 |
 | 009 | [`009-debugging-challenge`](labs/009-debugging-challenge/README.md) | End-to-end incident | 3 | 60 |
 
-To work from a terminal, run `make list` to see the labs in numerical order. Open a directory with a command such as `cd labs/001-node-fundamentals`.
+## Track your progress
+
+Run `make list` from the repository root, `labs/` or any lab folder. The menu shows completed labs with `[x]` and suggests the first unfinished lab in practice order. To skip the picker, open a directory with a command such as `cd labs/001-node-fundamentals` from the root.
+
+Only a successful full `make verify` marks a lab complete. Running `make test`, selecting a single check with `TEST=...` or checking the starting state with `make ci` leaves your progress unchanged.
+
+Progress stays in this checkout under `.iwy/completed/`. Git ignores these empty marker files. You can repeat a lab without losing credit. To clear a mark, remove its file, such as `.iwy/completed/001`. Your exercise files are independent of these marks.
 
 ## When you get stuck
 

@@ -7,6 +7,9 @@ import subprocess
 import sys
 
 BASE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BASE.parents[1] / "tools"))
+from report import summarize
+
 REGIONS = {"east": 7, "west": 30, "central": 14}
 ROOTS = {"learn": BASE / "learn", **{r: BASE / "exercise" / r for r in REGIONS}}
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("TF_")}
@@ -104,7 +107,10 @@ def main():
             sys.exit("Example returned an unexpected shipment.")
         print("[PASS] Example produced a shipment")
     regions = [target] if target else REGIONS
-    if not all([check(name, mode) for name in regions]):
+    results = {name: check(name, mode) for name in regions}
+    if mode == "test":
+        summarize(results, REGIONS)
+    if not all(results.values()):
         sys.exit(1)
 
 

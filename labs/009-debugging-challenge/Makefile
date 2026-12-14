@@ -13,10 +13,15 @@ logs:
 	$(COMPOSE) logs --tail 60
 test:
 	node tests/check.mjs "$(TEST)"
-verify:
-	node tests/check.mjs
+ifneq ($(TEST),)
+verify: test
+else
+verify: release-check
+.PHONY: release-check
+release-check: test
 	$(MAKE) up
 	node tests/http.mjs
+endif
 down:
 	$(COMPOSE) down
 reset:
@@ -27,3 +32,5 @@ ci:
 	@set -eu; trap '$(MAKE) down' EXIT; $(MAKE) setup; node tests/check.mjs --baseline
 timer:
 	node tests/timer.mjs
+
+include ../../tools/lab.mk

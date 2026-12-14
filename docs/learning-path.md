@@ -1,6 +1,6 @@
 # A route through the incidents
 
-The [catalog](../README.md#practice-order) groups the labs by skill. Use the same lab numbers in `make start` from the repository root. Enter `1` for the first lab.
+The [catalog](../README.md#practice-order) groups the labs by skill. Use the same lab numbers in `make start` from the repository root or any lab. Enter `1` for the first lab. After a successful `make verify`, use `make list` to see your progress or `make start` to choose the next lab.
 
 | Labs | What to trace | Question to answer |
 | --- | --- | --- |

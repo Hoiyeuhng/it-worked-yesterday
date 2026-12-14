@@ -2,9 +2,7 @@ SHELL = /bin/sh
 TEAM ?= Museum
 .PHONY: setup learn up logs test verify down reset ci
 
-setup:
-	@docker version >/dev/null
-	@node -e 'if (process.versions.node.split(".")[0] < 22) process.exit(1)'
+setup: doctor
 
 learn: setup
 	sh tests/resources.sh stop iwy004-notice
@@ -21,7 +19,7 @@ up: setup
 logs:
 	docker logs iwy004-dispatch
 
-test verify:
+test:
 	node tests/check.mjs exercise "$(TEST)"
 
 down:
@@ -34,3 +32,6 @@ reset: down
 
 ci:
 	@set -eu; trap '$(MAKE) down' EXIT; $(MAKE) learn; $(MAKE) up; node tests/check.mjs ci
+
+verify: test
+include ../../tools/lab.mk

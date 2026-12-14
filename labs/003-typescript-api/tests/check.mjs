@@ -1,3 +1,4 @@
+import summarize from '../../../tools/report.cjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createApp } from '../exercise/dist/app.js';
@@ -92,4 +93,4 @@ for (const [key, name, check] of selected) {
   }
 }
 if (ci) assert.deepEqual(failures, ['search', 'missing', 'create']);
-else process.exitCode = failures.length ? 1 : 0;
+else summarize(selected.map(([key]) => key), failures, ['search', 'missing', 'create']);

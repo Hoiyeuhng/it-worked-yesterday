@@ -1,3 +1,4 @@
+import summarize from "../../../tools/report.cjs";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createHash } from "node:crypto";
@@ -6,7 +7,7 @@ import assert from "node:assert/strict";
 const id = process.argv[2];
 const baseline = id === "--baseline";
 const selected = name => !id || baseline || id === name;
-let count = 0;
+const checks = [];
 const failed = [];
 function run(cmd, args, cwd = "exercise") {
   const r = spawnSync(cmd, args, { cwd, encoding: "utf8", timeout: 120000, maxBuffer: 4e6 });
@@ -18,7 +19,7 @@ function requireSuccess(result) {
   return result.out;
 }
 function check(key, title, ok, evidence = "") {
-  count++;
+  checks.push(key);
   console.log(ok ? "[PASS]" : "[FAIL]", key, title);
   if (!ok) {
     failed.push(key);
@@ -108,6 +109,7 @@ if (["lookup", "drafts", "search", "manifest", "control"].some(selected)) {
       data[i].id === r.id && data[i].sha256 === createHash("sha256").update(r.title).digest("hex")));
   }
 }
-assert.ok(count, "Unknown test ID. See README.");
-if (baseline) assert.deepEqual(failed, ["build", "image", "start", "store", "scope", "lookup", "drafts", "search", "manifest"]);
-else if (failed.length) process.exitCode = 1;
+assert.ok(checks.length, "Unknown test ID. See README.");
+const issues = ["build", "image", "start", "store", "scope", "lookup", "drafts", "search", "manifest"];
+if (baseline) assert.deepEqual(failed, issues);
+else summarize(checks, failed, issues);

@@ -1,3 +1,4 @@
+import summarize from '../../../tools/report.cjs'
 import { execFileSync } from 'node:child_process'
 import { setTimeout as pause } from 'node:timers/promises'
 
@@ -36,14 +37,15 @@ if (!['all', 'access', 'site', 'schedule'].includes(selected)) throw Error('Use 
 const health = await ready(() => inside('/health'))
 if (health.status !== 200 || health.body.status !== 'ok') throw Error('Check dispatch startup with make logs')
 console.log('[PASS] Dispatch is running inside the container')
-let errors = 0
+const checks = [], failures = []
 function check(name, title, pass, knownSymptom) {
   if (mode === 'ci') {
     if (pass || !knownSymptom) throw Error('Unexpected starting state for ' + name)
     console.log('[EXPECTED FAILURE]', title)
   } else {
     console.log(pass ? '[PASS]' : '[FAIL]', title)
-    if (!pass) errors++
+    checks.push(name)
+    if (!pass) failures.push(name)
   }
 }
 if (['all', 'access'].includes(selected)) {
@@ -66,4 +68,4 @@ if (['all', 'schedule'].includes(selected)) {
   check('schedule', 'Both morning departures are listed', status === 200 && routes === 'R7@08:30,R9@09:15',
     status === 500 && body.error === 'schedule unavailable')
 }
-process.exitCode = errors ? 1 : 0
+if (mode !== 'ci') summarize(checks, failures, ['access', 'site', 'schedule'])

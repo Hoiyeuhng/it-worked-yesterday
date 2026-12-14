@@ -1,3 +1,4 @@
+import summarize from '../../../tools/report.cjs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -44,4 +45,4 @@ for (const [key, title, args, expected] of selected) {
   }
 }
 if (ci) assert.deepEqual(failed, ['preview', 'lookup', 'lookup', 'compose']);
-else process.exitCode = failed.length ? 1 : 0;
+else summarize(selected.map(([key]) => key), failed, ['preview', 'lookup', 'compose']);

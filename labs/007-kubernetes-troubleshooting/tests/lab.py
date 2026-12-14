@@ -10,6 +10,9 @@ import tempfile
 import time
 
 BASE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BASE.parents[1] / "tools"))
+from report import summarize
+
 STATE = BASE / ".kind-lab"
 OWNER = STATE / "owner.json"
 IMAGE = "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5"
@@ -91,7 +94,7 @@ def get(k, *args):
     return json.loads(output(*k, "get", *args, "-o", "json"))
 
 
-def check(k, services, starter=False):
+def check(k, services, starter=False, report=False):
     run(*k, "wait", "--for=condition=Ready", "pod/probe", "--timeout=30s")
     pending = dict(services)
     deadline = time.monotonic() + (60 if starter else 15)
@@ -122,6 +125,8 @@ def check(k, services, starter=False):
         time.sleep(2)
     for name, body in pending.items():
         print(f"[FAIL] {name} " + ("starter behavior" if starter else "should return " + body))
+    if report:
+        summarize({name: name not in pending for name in services}, SERVICES)
     return not pending
 
 
@@ -170,7 +175,7 @@ def main(mode, args, config):
         target = args[0]
         if target and target not in SERVICES:
             sys.exit("Use TEST=bulletin, timetable or fares.")
-        if not check(k, {target: SERVICES[target]} if target else SERVICES):
+        if not check(k, {target: SERVICES[target]} if target else SERVICES, report=True):
             sys.exit(1)
     else:
         if mode in ("setup", "ci"):

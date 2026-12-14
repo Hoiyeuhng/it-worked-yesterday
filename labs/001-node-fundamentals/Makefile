@@ -6,7 +6,7 @@ learn:
 	npm --prefix learn start -- ridge
 up:
 	npm --prefix exercise start
-test verify:
+test:
 	node tests/check.js "$(TEST)"
 ci: setup
 	node tests/check.js --baseline
@@ -15,3 +15,6 @@ down:
 reset:
 	@echo 'Removing only installed packages under learn/ and exercise/.'
 	rm -rf learn/node_modules exercise/node_modules
+
+verify: test
+include ../../tools/lab.mk

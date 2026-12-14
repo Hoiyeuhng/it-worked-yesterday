@@ -2,7 +2,7 @@
 
 Start from an up-to-date main in a new worktree on a `codex/lab/NNN-topic` branch. Copy [the template](templates/exercise/README.md) into `labs/NNN-topic`. Keep every exercise file under that directory. Link the guide from the project catalog so learners can enter the new directory directly.
 
-The picker lists folders named `NNN-topic`. Put copyable setup and test commands near the top of each README. Explain which commands stay in the foreground and how to stop them.
+The picker lists folders named `NNN-topic`. Add the lab to `tools/catalog.py` in the recommended order with its tool requirements. Keep the shared Make include at the end of the lab Makefile. Run `python3 tools/test_flow.py` to check the picker and completion rules. Put copyable setup and test commands near the top of each README. Explain which commands stay in the foreground and how to stop them.
 
 1. Pick an observable contract. Write a small healthy example with a different business case and explain its moving parts. Provide a configuration experiment and a concrete expected result.
 2. Build the incident directly in its initial learner state. Commit no corrected intermediate version, answer key or revealing fixture names. Keep mistakes independent where useful. Write guides, hints, code comments and command output in English.
